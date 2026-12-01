@@ -19,7 +19,7 @@ Choose the role for the assignment.
 
 Scope each `scout` and `impl` assignment to the target directories and relevant files to stay well under Sol's 272K-token long-context threshold.
 
-Prefer `--prompt-file` for assignments longer than a few lines to keep coordinator context lean. By default, `dispatch-codex` captures raw Codex stdout and stderr in a log file and returns a concise receipt with `lastMessage`, `logPath`, changed files and `diffStat` when available. Pass `--verbose` only when live streaming is needed. For logs or transcripts over 20 KB, use `--role scout` or a local summary script to keep raw output out of the coordinator context.
+Prefer `--prompt-file` for assignments longer than a few lines to keep coordinator context lean. By default, `dispatch-codex` captures raw Codex stdout and stderr in a log file and returns a concise receipt with `lastMessage`, `logPath`, changed files and `diffStat` when available. Pass `--verbose` only when live streaming is needed.
 
 Switch to Gemini 4 Hydrogen (`gemini-4-hydrogen-low` or `gemini-4-hydrogen-medium`) only in these two emergencies.
 
@@ -29,3 +29,13 @@ Switch to Gemini 4 Hydrogen (`gemini-4-hydrogen-low` or `gemini-4-hydrogen-mediu
 Use `batch` for independent assignments in distinct explicit worktrees. Inspect every receipt, including successful siblings of failed tasks. For implementation, verify the reported changes and run the relevant checks in the reported worktree. For review, verify findings against the assigned revision.
 
 Use `status` to inspect task state. When the hard limit stops a task, report the attempts and unresolved evidence. Reset the task only with the user's approval to start a new retry cycle.
+
+## Optional Tier-0 `hw-maas` offloading with `dispatch-maas`
+
+When `hw-maas` is configured in `~/.config/opencode/opencode.json`, use `dispatch-maas` for these tasks.
+
+- `dispatch-maas digest <file> [--focus "..."]` summarizes logs or transcripts over 20 KB. It defaults to `dsv4.1f` with a 2,048-token thinking budget and 8,192 max tokens.
+- `dispatch-maas scout "<prompt>" [--dir <path>]` wraps `opencode run --agent plan --archived` for read-only exploration. On exit 0 it keeps stderr traces in the log and shows stdout by default.
+- `dispatch-maas blind-review (--bundle <path> | --git-ref <ref>)` runs an L0 pre-review or supplements high-risk L2. It defaults to `dsv4.1f` (`deepseek-v4.1-flash`) with thinking disabled (about 8 seconds). Use `--thinking-budget 3000` for a deeper pass. A thinking timeout or exhausted budget with no answer triggers one retry on the same route with thinking disabled. Use `--model glm5.3f` to switch models explicitly.
+
+If `hw-maas` is absent or unavailable, automatically route read-only offloads to `dispatch-codex run --role scout`. Use `impl` for core coding, Astra for high-risk red-team review, and Astra with isolated Neon as the default L2 primary reviewers.

@@ -15,13 +15,19 @@
   1. 先读仓库上下文，将清晰克制的架构设计、模块边界与接口契约写入 `docs/DESIGN.md`，原子任务拆解写入 `docs/TASKS.md`。
   2. **硬门禁**：必须等用户明确回复确认设计稿后，方可开始派发编码任务。
 
-## 3. 双额度池分工与统一派单规范（侦察 → 架构 → 排雷 → 编码 → 终审）
+## 3. 双额度池、可选 Tier 0 与统一派单规范（侦察 → 架构 → 排雷 → 编码 → 终审）
 - **常规主力分工（双池极简主线）**
   - **Antigravity 主控**由 Gemini 4 Neon（`gemini-4-neon-high`）负责架构设计、核验 Astra 排雷发现与验收。Gemini 池耗尽时由 Claude Opus 5.5 / Sonnet 5.5 接管。接管主控时优先用 `claude-sonnet-5-5-high` 或 `claude-opus-5-5-medium`。Gemini 4 Carbon（`gemini-4-carbon-high`）仅由用户按需手动切换。
   - **Codex 执行与日常侦察**统一走 `dispatch-codex`。入口自动清除 `CODEX_API_KEY` / `OPENAI_API_KEY`、锁定 ChatGPT 登录、注入任务边界，并执行原子锁、三轮熔断和 WSL `/mnt/` 护栏。非登录子 shell 若默认 `PATH` 缺少 `~/.local/bin`，调用前先补 `export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"`。
-    - **日常只读侦察（`--role scout`）**默认用 GPT-6.2 Sol `medium` 和 `--ephemeral`，简单查找可传 `--effort low`。Neon、Opus 和 Sonnet 主控均将仓库摸排、调用链追踪与日志检索派给 Sol，使用 ChatGPT Plus 额度以保留共享 Gemini / Opus 配额。
+    - **日常只读侦察（`--role scout`）**默认用 GPT-6.2 Sol `medium` 和 `--ephemeral`，简单查找可传 `--effort low`。Neon、Opus 和 Sonnet 主控在 Tier 0 分流之外，均将仓库摸排、调用链追踪与日志检索派给 Sol，使用 ChatGPT Plus 额度以保留共享 Gemini / Opus 配额。
     - **主力编码实现（`--role impl`）**由 GPT-6.2 Sol 承担，主控负责派单与验收。默认用 `medium`，简单脚手架或纯文档改写可传 `--effort low`，复杂核心逻辑或跨模块重构显式传 `--effort high` 或 `--effort xhigh`。每次派发一个原子子任务，指定稳定的 `--task <id>`、相关设计和验收命令。
     - **上下文控量（严控 <272K）**要求 `scout` 和 `impl` 明确目标目录与关联文件，避免一次喂入整仓。Sol 超过 272K Token 时进入长上下文计费档（`$2/$10` → `$4/$15`）。
+- **Tier 0 可选大水塘（`dispatch-maas`，`hw-maas` / `dsv4.1f`）**
+  - 本机 `~/.config/opencode/opencode.json` 配置了 `hw-maas` 时，优先用 `~/.local/bin/dispatch-maas`。默认 `deepseek-v4.1-flash`，API 请求支持最多 4 条已配置路由故障切换，零消耗 Gemini / Codex 额度。
+  - 用 `dispatch-maas digest <file>` 压缩 >20 KB 日志或 transcript，用 `dispatch-maas scout "<prompt>"` 做宽口径只读仓库粗搜。正式审查前用 `dispatch-maas blind-review --git-ref <ref>` 或 `--bundle <path>` 做 **L0 免费前置扫雷**。
+  - **底线不降级**：核心编码仍用 `dispatch-codex run --role impl`，高危红队仍由 Astra 负责，L2 核心主审仍是 Astra + 隔离 Neon。无 `hw-maas` 配置或不可用时，主控自动改派 `dispatch-codex run --role scout` 处理只读分流任务。
+  - **L2 第三异构视角**：高危 L2 可用同一冻结快照并发运行 `dispatch-maas blind-review --bundle /tmp/review_bundle.md`，为 Astra（OpenAI）和 Neon（Google）补充 DeepSeek 视角。仅凭 `dsv4.1f` 的发现不得定论，须经最小复现单测或主审交叉证实。
+  - **脱敏边界**：发往公网 `hw-maas` 网关的输入先做基础凭证脱敏。涉及受限生产数据或保密闭源核心代码时，先由人工确认合规边界。
 - **排雷、审查与执行控制**
   - **只读红队排雷（GPT-6.2 Astra `high`）**：`docs/DESIGN.md` 定稿前，或涉及并发、状态机、强一致链路时，派发一次只读审查（自动启用 `redteam-astra` Profile 与 `--ephemeral`）：
     `dispatch-codex run --role redteam --prompt "不要重构整体架构。只读审查 docs/DESIGN.md，列出并发竞态、故障恢复、资源泄漏和极端边界输入的 Top 5 致命隐患，每条不超过 3 句。"`
@@ -50,7 +56,7 @@
 ### 主控上下文瘦身与缓存保护
 
 - **主控上下文水位**：单会话尽量控制在 **<150K Token**。Neon 超过 200K Token 进入长上下文高倍率档，跨时段或等待后台 Codex 4–6 分钟易使 Prompt Cache 失效，触发整段冷重算。完成里程碑（如调研转开发）、读完大输出或跨小时恢复前，提醒用户执行 `/compact` 或带 5 行摘要开新会话。
-- **大日志与大文件**：严禁主控用 `read_file` 分块读取 >20 KB 的日志、`transcript_full.jsonl` 或陌生大目录。用单次本地 Python/jq 脚本只打印统计摘要，或派 `dispatch-codex run --role scout` 返回 ≤ 40 行结论与行号。
+- **大日志与大文件**：严禁主控用 `read_file` 分块读取 >20 KB 的日志、`transcript_full.jsonl` 或陌生大目录。已配置 `hw-maas` 时优先用 `dispatch-maas digest` 压缩日志，或用 `dispatch-maas scout` 摸排目录。不可用时用单次本地 Python/jq 脚本只打印统计摘要，或派 `dispatch-codex run --role scout` 返回 ≤ 40 行结论与行号。
 - **精简派单与等待**：超过约 500 字的任务书先写入临时文件，再用 `--prompt-file` 传入，避免命令行和后台通知反复回显。默认静默落盘日志并返回精简回执，实时排错时加 `--verbose`。后台等待耗时 Codex 任务时将 `NotificationTimeoutSeconds` 设为 `600`，避免空轮询唤醒大上下文。
 - **合并验收**：测试默认用精简输出（如 `vitest --reporter=dot`）。在一条命令链中运行 `git status`、`git diff --stat` 和校验命令，避免整篇重读 Codex 已改文件。
 

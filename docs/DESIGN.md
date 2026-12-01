@@ -102,7 +102,29 @@ Gemini 共享配额耗尽后，由 Claude Opus 5.5 或 Sonnet 5.5 接管协调�
   - Codex 侧用 `--only` 安装 5 个编码与质量 Skill + `./install-codex-profiles` + `~/.codex/AGENTS.md` + `~/.codex/rules/guardrails.rules`；
   - 将生成的 Hook 写入 `~/.gemini/config/hooks.json`。如果文件已存在，只合并 `deterministic-command-guard` 条目。将 `~/.gemini/GEMINI.md` 符号链接指向纳入仓库版本管理的 `gemini/GEMINI.md`。
 
+### 2.6 Tier 0 可选大水塘分流与 `dispatch-maas`（三池升级）
+在保留原有 Antigravity（Tier 2）与 Codex（Tier 1）双池主线不变的前提下，将本机可选的 `hw-maas` OpenAI-compatible 网关封装为 **Tier 0 只读分流与前置盲审通道**，避免高输入/低推理门槛任务消耗 Gemini 与 ChatGPT Plus 额度。
+
+- **归属与零 Skill 膨胀**：
+  - 不新增第 14 个 Skill，直接归入现有 `skills/agy-codex-orchestrator/scripts/dispatch-maas.mjs`（零第三方依赖，Node 24+ ESM），并注册进 `skills/writing-for-agents/scripts/install-commands.mjs` 的 `commandCatalog`（命令名 `dispatch-maas`，`runtime: ["node"]`）。
+  - 由 `scripts/activate-orchestration.mjs` 随现有 13 个核心 Skill 自动安装为 `~/.local/bin/dispatch-maas` 并固化 Node 24+ 绝对路径，无需新增额外安装步骤。
+- **默认单主力与多路高可用**：
+  - 默认单主力 `dsv4.1f`（`deepseek-v4.1-flash`，本机实测映射 `deepseek-v4-1-flash-261017`）；遇到 HTTP 429 / 5xx / 网络异常时，按 `~/.config/opencode/opencode.json` 中存在的路由顺序自动降级（`deepseek-v4.1-flash` → `volcengine/...` → `baidu/...` → `dashscope/...`）。
+  - `glm5.3f`（`glm-5.3-flash`）仅保留为显式 `--model` 可选开关（供未来多模态截图初筛或按需对比），默认不启用以降低延迟与降噪成本。
+- **三大子命令与实测防坑契约**：
+  1. `dispatch-maas digest <file>`：直调 `hw-maas` `/chat/completions` 压缩 `>20 KB` 日志/transcript（默认 `max_tokens: 8192`、`thinking: { type: "enabled", budget_tokens: 2048 }`、输入上限 180K 字符首尾+错误行采样），输出 ≤35 行结构化摘要与行号。
+  2. `dispatch-maas scout [prompt]`：封装本机 `opencode run --agent plan --archived --model hw-maas/deepseek-v4.1-flash` 执行只读仓库摸排；完整 stdout+stderr 静默落盘 `/tmp/maas-dispatch/scout-*.log`，退出码为 0 且非 `--verbose` 时终端仅回显干净 stdout 结论（剥离工具 trace 噪音）。
+  3. `dispatch-maas blind-review (--bundle <path> | --git-ref <ref>)`：单轮零工具静态盲审，默认极速无思考（`max_tokens: 8192`、`thinking: { type: "disabled" }`、`timeout: 45s`，实测 ~8s），按需通过 `--thinking-budget <n>` 开启深度思考；完整报告静默落盘 `/tmp/maas-dispatch/review-*/`，终端只回精简 JSON 严重度计数回执。
+  - **思考预算耗尽 / 超时同路由降级**：开启 thinking 时若遇空正文耗尽预算或请求超时，同路由自动降级 `thinking: { type: "disabled" }` 重试一次（回执标记 `thinkingFallback: true`），严禁在多条路由上连环触发思考超时。
+- **安全脱敏与合规边界**：
+  - 发送至公网 `hw-maas` 网关前自动执行凭证脱敏（Bearer token、常见 API key 前缀、PEM 私钥块、敏感配置键值），回执汇报 `redactedCount`，绝不向 stdout/stderr/日志泄漏 `apiKey`。
+  - 含受限生产数据或保密闭源核心代码时不得盲目外发。
+- **审查阶梯融合与防幻觉纪律**：
+  - **L0 免费前置扫雷**：PR 提交给 Codex Sol / Astra / Neon 之前，优先用 `dispatch-maas blind-review` 清扫明显边界漏洞与低级缺陷，减少高阶额度返工。
+  - **L2 可选第三异构席**：高危 L2 仍以 `Astra（OpenAI）+ 隔离 Neon（Google）` 为核心主审不动摇，可并发附带 `dsv4.1f（DeepSeek）` 形成三家异构补充视角；`dsv4.1f` 单独指控不得直接定论，必须满足「主审交叉命中」或「最小复现单测证伪」才进入修复清单。
+  - **无损降级与跨机兼容**：`agy-preinvocation-guard.ts` 不强制要求本机存在 `opencode` 或 `hw-maas`；`verify-orchestration.mjs` 仅在无网条件下校验 `~/.local/bin/dispatch-maas --help`（Node 24 可执行与命令注册完整）。无 `hw-maas` 环境自动无缝回退 `dispatch-codex run --role scout`。
+
 ## 3. 验收标准
 - 仓库全部检查绿灯：`bun run validate:effect`（0 error、**0 warning**）与 `./tests/skills-test` 全部通过。
-- 新增契约测试全通过：`materialize-skill-variants.test.mjs`、`install-skills.test.mjs`、`packages/codex-profiles/install.test.mjs`、`skills/agy-codex-orchestrator/src/DispatchCodex.test.ts`、`packages/guardrails/agy-pretool-guard.test.ts`。
-- 实机端到端冒烟验证：`dispatch-codex --dry-run`、真实 `codex exec` Profile 加载、`codex execpolicy check`、Hook stdin/stdout 拦截测试均通过。
+- 新增契约测试全通过：`materialize-skill-variants.test.mjs`、`install-skills.test.mjs`、`packages/codex-profiles/install.test.mjs`、`skills/agy-codex-orchestrator/src/DispatchCodex.test.ts`、`packages/guardrails/agy-pretool-guard.test.ts`、`skills/agy-codex-orchestrator/scripts/dispatch-maas.test.mjs`（纳入 Vitest 或 `node --test` 校验）。
+- 实机端到端冒烟验证：`dispatch-codex --dry-run`、真实 `codex exec` Profile 加载、`codex execpolicy check`、Hook stdin/stdout 拦截测试、`~/.local/bin/dispatch-maas --help` 与本机 `digest`/`scout`/`blind-review` 均通过。

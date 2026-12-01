@@ -83,7 +83,8 @@ test("activation preserves user configuration and verifies the installed routes 
   assert.equal(verified.ok, true, JSON.stringify(verified));
   const results = new Map(verified.checks.map(check => [check.name, check]));
   for (const name of [
-    "dispatch-codex scout", "dispatch-codex review", "dispatch-codex review --deep", "Antigravity configured hooks",
+    "dispatch-codex scout", "dispatch-codex review", "dispatch-codex review --deep",
+    "dispatch-maas help", "Antigravity configured hooks",
   ]) {
     assert.equal(results.get(name)?.status, "pass", name);
   }

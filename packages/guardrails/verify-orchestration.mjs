@@ -138,6 +138,14 @@ export function verifyOrchestration(options = {}) {
     });
   }
 
+  check("dispatch-maas help", () => {
+    const { stdout } = run("dispatch-maas", ["--help"], { env: cleanEnv });
+    const commands = ["digest", "scout", "blind-review"];
+    const missing = commands.filter(command => !stdout.includes(command));
+    if (missing.length > 0) throw new Error(`dispatch-maas --help is missing commands: ${missing.join(", ")}`);
+    return commands.join("/");
+  });
+
   for (const name of CODEX_CORE_SKILLS) {
     check(`Codex skill ${name}`, () => assertReadableFile(path.join(codexRoot, "skills", name, "SKILL.md")));
   }

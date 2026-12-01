@@ -311,6 +311,15 @@ test("pins command launchers to the selected Node with a minimal shell PATH", (c
   }
 });
 
+test("installs dispatch-maas from the orchestrator skill and runs its help with a pinned Node", (context) => {
+  const { root, binDir } = fixture(context);
+  installSkills({ root, binDir, harness: "antigravity", model: "gemini-4-neon", onlySkillNames: ["agy-codex-orchestrator"], nodeBin: process.execPath });
+
+  const run = spawnSync(path.join(binDir, "dispatch-maas"), ["--help"], { encoding: "utf8", env: { PATH: "" } });
+  assert.equal(run.status, 0, run.stderr || run.error?.message);
+  assert.match(run.stdout, /Usage: dispatch-maas/);
+});
+
 test("full installs retire stale managed aliases but preserve foreign replacements and third-party skills", (context) => {
   const current = commandFixture(context);
   installSkills({ ...current, harness: "codex", model: "astra" });

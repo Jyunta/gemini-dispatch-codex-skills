@@ -16,6 +16,14 @@ Give both seats the same bundle in fresh, isolated, read-only contexts. Astra ma
 - **Optional Anthropic full pass.** Use fresh Claude Sonnet 5.5 (`claude-sonnet-5-5-high`) as the second seat only when the user explicitly requests an additional independent Anthropic full pass. Use the same single-pass static bundle and limits. If Opus 5.5 or Sonnet 5.5 is coordinating, dispatch only Astra and have the coordinator review directly.
 - **Objective Oracle and L3 only.** Use Claude Opus 5.5 for single-pass, zero-tool objective arbitration at `claude-opus-5-5-medium`, with `claude-opus-5-5-high` reserved for the hardest disputes and L3 visual scoring. For L3, include the captures and fixed scoring criteria with the static bundle.
 
+## Optional L0 pre-review and L2 third-seat cross-check (`dispatch-maas`)
+
+When `hw-maas` is available, run `dispatch-maas blind-review --bundle /tmp/review_bundle.md` (or `--git-ref <ref>`) before formal review. For high-risk L2, optionally run it alongside Astra and isolated Neon on the same frozen bundle. The default model is `deepseek-v4.1-flash` (`dsv4.1f`) with thinking disabled for a roughly 8-second sweep. Use `--thinking-budget 3000` for a deeper pass.
+
+Treat standalone `dsv4.1f` findings as leads. Escalate only when Astra or Neon corroborates the finding or a minimal reproduction test proves it. A standalone finding never blocks review.
+
+Built-in credential redaction runs before upload. Keep restricted proprietary code or production secrets off public gateways unless a human has confirmed the material may be shared.
+
 ## Launch and monitor the static seat
 
 Use a fresh, explicitly read-only `/swarm` worker or a fresh isolated session pinned to the selected model. Put this role override at the top of the prompt for non-interactive or swarm Claude and Neon seats. Append the contents of `review_bundle.md` so reading the bundle takes zero tool calls. Up to 1,500 diff lines, the seat makes zero tool calls.
