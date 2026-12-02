@@ -26,7 +26,7 @@ Complete the assigned change in the specified repository and file scope. Use the
 
 Send the coordinator a report of at most 25 lines.
 
-- List each changed file with a one-line purpose.
+- List each changed file with a one-line neutral factual purpose (no self-praise or filler such as "cleanly", "production-ready", or "no blockers").
 - Report the exact verification commands and pass/fail counts.
-- State any verification limits or remaining blockers.
+- Explicitly list any unverified scope, sandbox limits, remaining blockers, or implementation assumptions.
 - Do not paste raw diffs or verbose test logs.

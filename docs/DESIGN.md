@@ -124,6 +124,24 @@ Gemini 共享配额耗尽后，由 Claude Opus 5.5 或 Sonnet 5.5 接管协调�
   - **L2 可选第三异构席**：高危 L2 仍以 `Astra（OpenAI）+ 隔离 Neon（Google）` 为核心主审不动摇，可并发附带 `dsv4.1f（DeepSeek）` 形成三家异构补充视角；`dsv4.1f` 单独指控不得直接定论，必须满足「主审交叉命中」或「最小复现单测证伪」才进入修复清单。
   - **无损降级与跨机兼容**：`agy-preinvocation-guard.ts` 不强制要求本机存在 `opencode` 或 `hw-maas`；`verify-orchestration.mjs` 仅在无网条件下校验 `~/.local/bin/dispatch-maas --help`（Node 24 可执行与命令注册完整）。无 `hw-maas` 环境自动无缝回退 `dispatch-codex run --role scout`。
 
+### 2.7 一键关闭与可逆卸载（`scripts/deactivate-orchestration.mjs`）
+提供与 `scripts/activate-orchestration.mjs` 严格对称的确定性关闭入口，支持一键安全关闭整套编排或仅关闭派单编排，且随时可通过再次运行 `node scripts/activate-orchestration.mjs` 无损恢复。
+
+- **两种模式与关键选项**：
+  - **默认完整关闭模式**：移除本仓库安装的全部受管编排足迹（Antigravity Hooks 键、受管 `GEMINI.md` 软链、受管 13 个 Antigravity Skill、`binDir` 受管命令与清单、Codex `AGENTS.md` 受管标记段、受管 `guardrails.rules`、5 个受管 Profile 与 5 个受管 Codex Skill）。
+  - **`--orchestration-only` 轻量关闭模式**：仅关闭多模型派单编排与健康门禁（摘除 `orchestration-health-gate` / 默认含 `deterministic-command-guard`、`GEMINI.md` 软链、`agy-codex-orchestrator` Skill、`dispatch-codex` / `dispatch-maas` 命令、Codex `AGENTS.md` 受管段与 `review-sol` / `redteam-astra` Profile），保留 `coding-standards`、`typescript-discipline`、`writing-good-tests`、`code-review`、`design`、`grilling` 等通用质量 Skill。
+  - **辅助开关**：`--dry-run`（纯预览零写入）、`--json`（结构化输出）、`--keep-command-guard`（在任意模式下保留 `PreToolUse` 的 `deterministic-command-guard` 防误删命令护栏）、以及与激活脚本一致的路径覆写参数（`--gemini-root` / `--codex-root` / `--bin-dir`）。
+- **防死锁关闭顺序（硬不变量）**：
+  - 必须**先从 `~/.gemini/config/hooks.json` 摘除 `orchestration-health-gate`**，再移除 `GEMINI.md`、Skill、命令或 Codex Profile，杜绝中途失败导致新 Antigravity 会话被 `PreInvocation` 的 `terminate` 卡死。
+- **零误删所有权校验（绝不触碰用户自定义文件）**：
+  - `hooks.json`：仅删除受管键，完整保留用户其他自定义 Hook。
+  - `GEMINI.md` / `guardrails.rules` / 5 个 Codex Profile：仅当其为指向本仓库内目标的符号链接时才删除；若为用户普通文件或指向他处则保留并回报 `preserved`。
+  - Antigravity Skills：仅校验目录内 `.jesse-merhi-skill.json`（及遗留 `.skill-variants/jesse-merhi-skills/.skill-variant-view.json`）的 `sourceRoot` 归属本仓库 `skills/` 后才移除，绝不删用户自定义 Skill。
+  - Codex Skills：仅移除指向 `codexRoot/.skill-variants/jesse-merhi-skills/` 且该视图受本仓库托管的软链与受管视图目录。
+  - 共享命令（`binDir`）：仅校验 `.jesse-merhi-skills-commands/manifest.json` 归属本仓库后，按清单回收指向 `.jesse-merhi-skills-commands/<name>` 的软链；`--orchestration-only` 仅移除 `agy-codex-orchestrator` 注册的命令（`dispatch-codex` / `dispatch-maas`）并更新清单，保留其余 Skill 命令。
+  - Codex `AGENTS.md`：仅精确剥离 `<!-- agy-codex-executor:start -->` 至 `<!-- agy-codex-executor:end -->` 区块，完整保留标记外的用户内容；标记成对损坏时直接拒绝修改。
+- **幂等与锁安全**：复用 `withOutputLock` 序列化并发操作，重复执行返回 0 改动且干净退出；关闭后再次执行 `activate-orchestration.mjs` 可 100% 恢复并通过全部 `verify-orchestration` 校验。
+
 ## 3. 验收标准
 - 仓库全部检查绿灯：`bun run validate:effect`（0 error、**0 warning**）与 `./tests/skills-test` 全部通过。
 - 新增契约测试全通过：`materialize-skill-variants.test.mjs`、`install-skills.test.mjs`、`packages/codex-profiles/install.test.mjs`、`skills/agy-codex-orchestrator/src/DispatchCodex.test.ts`、`packages/guardrails/agy-pretool-guard.test.ts`、`skills/agy-codex-orchestrator/scripts/dispatch-maas.test.mjs`（纳入 Vitest 或 `node --test` 校验）。
